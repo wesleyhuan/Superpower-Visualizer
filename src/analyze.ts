@@ -1,4 +1,5 @@
 import type { AnalysisTrace, AnalysisResult, Verdict, Severity, Finding, FindingCategory } from './types'
+import { redactSecrets } from './redact'
 
 // 審查 prompt 的開頭句。也用來把「/analyze 自己產生的」session 從觀察清單過濾掉
 // (見 sessions.ts):prompt 與過濾共用同一字串,避免日後改字走鐘。
@@ -8,9 +9,29 @@ export const ANALYSIS_PROMPT_OPENING = '你是一位資深工程師,正在審查
 // v2:findings 新增 category 分類欄位。
 export const ANALYSIS_PROMPT_VERSION = 'v2'
 
+// 軌跡的每段文字(標題、步驟名、想法、結果)先遮掉疑似祕密,再送出去。
+// 回傳遮好的新 trace(不改原物件)與總共遮了幾處。
+export function redactTrace(trace: AnalysisTrace): { trace: AnalysisTrace; count: number } {
+  let count = 0
+  const r = (s: string) => {
+    const out = redactSecrets(s)
+    count += out.count
+    return out.text
+  }
+  const steps = trace.steps.map((s) => ({
+    ...s,
+    label: r(s.label),
+    ...(s.reason !== undefined ? { reason: r(s.reason) } : {}),
+    ...(s.output !== undefined ? { output: r(s.output) } : {}),
+  }))
+  return { trace: { ...trace, title: r(trace.title), steps }, count }
+}
+
 // 把一個 agent 的 ReAct 軌跡組成給「審查用 Claude」的 prompt。
 // 要求:只回 JSON、schema 固定、語言繁中。
-export function buildAnalysisPrompt(trace: AnalysisTrace): string {
+// 一律先 redactTrace:不論呼叫端是誰,送出去的 prompt 都不會帶著看得出來的 key。
+export function buildAnalysisPrompt(input: AnalysisTrace): string {
+  const { trace } = redactTrace(input)
   const lines = trace.steps.map((s) => {
     const parts = [`步驟 ${s.index} [${s.kind}] ${s.label}(${s.status})`]
     if (s.reason) parts.push(`  想法:${s.reason}`)
@@ -92,6 +113,8 @@ export type AnalyzeQuery = (prompt: string) => Promise<{ text: string; model?: s
 // 組 prompt → 呼叫審查 query → 解析;任何失敗都回 warn fallback(不拋出)。
 // 結果一律帶 promptVersion,拿得到模型時附 reviewerModel,供匯出評估記錄。
 export async function runAnalysis(trace: AnalysisTrace, queryImpl: AnalyzeQuery): Promise<AnalysisResult> {
+  const { count } = redactTrace(trace)
+  if (count) console.log('[analyze] 送出前遮掉疑似祕密', count, '處')
   const prompt = buildAnalysisPrompt(trace)
   const meta = { promptVersion: ANALYSIS_PROMPT_VERSION }
   try {

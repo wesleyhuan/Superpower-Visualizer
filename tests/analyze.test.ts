@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildAnalysisPrompt, parseVerdict, runAnalysis, ANALYSIS_PROMPT_VERSION } from '../src/analyze'
+import { buildAnalysisPrompt, parseVerdict, runAnalysis, redactTrace, ANALYSIS_PROMPT_VERSION } from '../src/analyze'
 import type { AnalysisTrace } from '../src/types'
 
 const trace: AnalysisTrace = {
@@ -32,6 +32,44 @@ describe('buildAnalysisPrompt', () => {
     for (const key of ['danger', 'redundant', 'missing', 'better', 'other']) {
       expect(p).toContain(key)
     }
+  })
+})
+
+describe('送出前遮掉祕密', () => {
+  const key = 'sk-ant-api03-' + 'q'.repeat(40)
+  const leaky: AnalysisTrace = {
+    title: `用 ${key} 測 API`,
+    kind: 'main',
+    steps: [
+      { index: 1, label: 'Bash: cat .env', kind: 'TOOL', status: 'done', reason: '看看設定', output: `ANTHROPIC_API_KEY=${key}\nPORT=3001` },
+      { index: 2, label: `Bash: curl -H "Authorization: Bearer ${key}"`, kind: 'TOOL', status: 'done' },
+    ],
+  }
+
+  it('prompt 裡完全找不到原始 key,其他內容保留', () => {
+    const p = buildAnalysisPrompt(leaky)
+    expect(p).not.toContain(key)
+    expect(p).toContain('[REDACTED:')
+    expect(p).toContain('PORT=3001')
+    expect(p).toContain('看看設定')
+  })
+
+  it('redactTrace 不改原物件,並回報遮了幾處', () => {
+    const { trace: safe, count } = redactTrace(leaky)
+    expect(count).toBe(3) // 標題、輸出、步驟名各一
+    expect(leaky.steps[0].output).toContain(key) // 原物件不動
+    expect(safe.steps[0].output).not.toContain(key)
+    expect(safe.steps[1]).not.toHaveProperty('output') // 沒有的欄位不會被補成空字串
+  })
+
+  it('runAnalysis 送給 query 的 prompt 已遮好', async () => {
+    let sent = ''
+    const fake = async (prompt: string) => {
+      sent = prompt
+      return { text: '{"verdict":"ok","summary":"good","findings":[]}' }
+    }
+    await runAnalysis(leaky, fake)
+    expect(sent).not.toContain(key)
   })
 })
 

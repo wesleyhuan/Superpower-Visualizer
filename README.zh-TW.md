@@ -142,13 +142,18 @@ Claude**(獨立的審查 session,不會動到正在觀察/操控的 agent)。它
 工作項目),與建議做法。走無狀態的 `POST /analyze`;結果以 agent 為單位在 session 內快取(不落地儲存),
 操控、觀察兩種模式都能用。
 
+> **會送出什麼**:軌跡(工具名、agent 的敘述、每個工具輸出的前 500 字)會送給 Claude 審查。送出前,看起來像祕密的
+> 字串都會換成 `[REDACTED:<種類>]`:各家 API key / token(Anthropic、OpenAI、GitHub、AWS、Google、Slack、JWT)、
+> 私鑰區塊、URL 裡的密碼、`Authorization: Bearer …` 標頭,以及欄位名像 `*_KEY` / `*SECRET*` / `*TOKEN*` /
+> `*PASSWORD*` 的值。這是用格式比對的,少見格式的祕密仍可能漏掉。
+
 右側「對話」欄則只留**真對話**:你的任務指令 + agent 給你的總結/回答(逐步細節都在左側彈窗,不洗版對話)。
 
 ## 測試
 
 ```bash
-npm test            # 後端單元測試 (vitest, 160)
-cd web && npm test  # 前端單元測試 (vitest + jsdom, 93)
+npm test            # 後端單元測試 (vitest, 189)
+cd web && npm test  # 前端單元測試 (vitest + jsdom, 110)
 ```
 
 型別檢查:`npx tsc --noEmit`(根與 `web/` 各自)。
