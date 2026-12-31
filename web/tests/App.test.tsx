@@ -25,7 +25,7 @@ const snapshot = (over: Record<string, unknown> = {}) =>
   ({ type: 'snapshot', seq: 0, nodes: [], logs: [], messages: [], workspace: '', ...over })
 
 function renderApp() {
-  render(<App deps={{ WebSocketImpl: FakeWS as unknown as typeof WebSocket, fetchImpl: fetchImpl as unknown as typeof fetch, wsUrl: 'ws://x' }} />)
+  render(<App deps={{ WebSocketImpl: FakeWS as unknown as typeof WebSocket, fetchImpl: fetchImpl as unknown as typeof fetch, wsUrl: 'ws://x', token: 'test-token' }} />)
   act(() => { FakeWS.last!.onopen?.() })
 }
 function bodyOf(path: string) {
