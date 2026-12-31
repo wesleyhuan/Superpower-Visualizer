@@ -8,6 +8,7 @@
 
 - **送給 Claude 分析前遮掉祕密**:新增 `src/redact.ts`。`buildAnalysisPrompt` 一律先跑 `redactTrace`,把標題、步驟名、想法、輸出裡疑似 API key / token / 私鑰 / 密碼的字串換成 `[REDACTED:<種類>]`,只換值、保留鍵名。`max_tokens` 這類計數與純數字值不誤遮。
 - **逐字稿只讀新增的部分**:`TranscriptSource` 改用 byte offset,每次 poll 先看檔案大小,沒變就不開檔;有變只讀 offset 之後的新內容。沒寫完的半行(包含被切在中間的中文字)先保留,下次接著處理。檔案變短時從頭重讀。
+- 後端測試 163 → 189;README 的測試數一併更新(前端 110)。
 
 ### Session 正確性與本機存取 token
 

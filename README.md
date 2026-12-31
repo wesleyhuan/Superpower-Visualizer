@@ -194,8 +194,8 @@ the chat).
 ## Tests
 
 ```bash
-npm test            # backend unit tests (vitest, 160)
-cd web && npm test  # frontend unit tests (vitest + jsdom, 93)
+npm test            # backend unit tests (vitest, 189)
+cd web && npm test  # frontend unit tests (vitest + jsdom, 110)
 ```
 
 Type-check: `npx tsc --noEmit` (in the root and `web/` separately).
