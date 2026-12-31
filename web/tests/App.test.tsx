@@ -25,7 +25,7 @@ const snapshot = (over: Record<string, unknown> = {}) =>
   ({ type: 'snapshot', seq: 0, nodes: [], logs: [], messages: [], workspace: '', ...over })
 
 function renderApp() {
-  render(<App deps={{ WebSocketImpl: FakeWS as unknown as typeof WebSocket, fetchImpl: fetchImpl as unknown as typeof fetch, wsUrl: 'ws://x' }} />)
+  render(<App deps={{ WebSocketImpl: FakeWS as unknown as typeof WebSocket, fetchImpl: fetchImpl as unknown as typeof fetch, wsUrl: 'ws://x', token: 'test-token' }} />)
   act(() => { FakeWS.last!.onopen?.() })
 }
 function bodyOf(path: string) {
@@ -199,5 +199,18 @@ describe('App 整合流程(假 WebSocket 驅動)', () => {
     expect(JSON.parse((call![1] as RequestInit).body as string).trace.steps).toHaveLength(1)
     expect(await screen.findByText('有缺口')).toBeInTheDocument()
     expect(screen.getByText('有疑慮')).toBeInTheDocument()
+  })
+  it('請求失敗時顯示可關閉的提示', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    fetchImpl = vi.fn().mockRejectedValue(new Error('Failed to fetch'))
+    renderApp()
+    push(snapshot())
+    fireEvent.change(screen.getByLabelText('任務輸入'), { target: { value: '做點事' } })
+    fireEvent.click(screen.getByRole('button', { name: /送出/ }))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('啟動 agent失敗')
+    fireEvent.click(screen.getByRole('button', { name: '關閉提示' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+    spy.mockRestore()
   })
 })

@@ -62,7 +62,7 @@ npm run dev
 cd web && npm run dev
 ```
 
-後端啟動時會印出一行 `用這個網址開啟介面: http://localhost:5173/?token=…`,**用這個網址開啟**,標題列右上出現 🟢「已連線」即代表接上後端。
+後端啟動時會印出一行 `用這個網址開啟介面: http://localhost:5173/?token=…`,**用這個網址開啟**,標題列右上出現 🟢 綠色狀態燈(滑過顯示「已連線」)即代表接上後端。
 
 > **為什麼要 token?** 後端能啟動 agent、核准任意指令,只靠 Origin 檢查擋不住「本機其他程式直接呼叫 API」(它們不送 Origin)。所以後端每次啟動都產生一組隨機 token,每個 HTTP 請求(`x-sv-token` header)與 WebSocket(`?token=`)都要帶對才放行。前端讀到網址上的 token 後會存進 sessionStorage 並從網址列移除;重新整理沒問題,但後端重啟後 token 會換,要用新網址再開一次。想固定 token(例如跑腳本),啟動前設 `SV_TOKEN=自訂值`。
 
@@ -88,7 +88,7 @@ powershell -Command "Stop-Process -Id <PID> -Force"
 5. 「暫停」中止目前執行;啟動後在輸入框再打字送出 = **派新任務**(排進 agent 輸入佇列)。
 
 **指定 agent 的工作目錄:** 預設在 `process.cwd()`(啟動 `npm run dev` 的目錄)操作。要它在**別的**專案動手,
-用 `AGENT_WORKSPACE` 指過去(Read / Write / Bash 的相對路徑都以它為基準),標題列會顯示目前工作目錄:
+用 `AGENT_WORKSPACE` 指過去(Read / Write / Bash 的相對路徑都以它為基準),標題列的資料夾圖示會在 tooltip 顯示目前工作目錄:
 
 ```bash
 AGENT_WORKSPACE="D:/path/to/target-project" npm run dev

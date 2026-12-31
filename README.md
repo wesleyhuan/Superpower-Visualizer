@@ -72,7 +72,7 @@ npm run dev
 cd web && npm run dev
 ```
 
-On startup the backend prints `用這個網址開啟介面: http://localhost:5173/?token=…`. **Open that URL**; a green 🟢 "connected" in the top-right means the backend is wired up.
+On startup the backend prints `用這個網址開啟介面: http://localhost:5173/?token=…`. **Open that URL**; a green 🟢 status dot in the top-right (hover for "connected") means the backend is wired up.
 
 > **Why a token?** The backend can start an agent and approve arbitrary commands. Origin checks only stop web pages; any local process that skips the Origin header could call the API. So the backend generates a random token on every launch, and every HTTP request (`x-sv-token` header) and WebSocket (`?token=`) must carry it. The frontend moves the token from the URL into sessionStorage, so reloads work; after a backend restart, open the newly printed URL. To pin the token (e.g. for scripts), set `SV_TOKEN=<value>` before starting.
 
@@ -105,7 +105,8 @@ The **"source"** dropdown in the top-right decides which mode you're in:
 
 **Setting the agent's working directory:** it operates in `process.cwd()` by default (the directory
 you ran `npm run dev` from). To point it at **another** project, set `AGENT_WORKSPACE` (relative paths
-for Read / Write / Bash resolve against it); the header shows the current working directory:
+for Read / Write / Bash resolve against it); the header's folder icon shows the current working
+directory in its tooltip:
 
 ```bash
 AGENT_WORKSPACE="D:/path/to/target-project" npm run dev
