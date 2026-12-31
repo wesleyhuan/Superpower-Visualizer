@@ -180,6 +180,13 @@ touch the observed/controlled agent). It returns a structured verdict — **妥�
 suggested fix. Runs through a stateless `POST /analyze` endpoint; results are cached per agent for the
 session (not persisted). Works in both control and observe mode.
 
+> **What gets sent:** the trace (tool names, the agent's narration, and the first 500 characters of
+> each tool's output) goes to Claude for review. Before it leaves your machine, anything that looks like
+> a secret is replaced with `[REDACTED:<kind>]`: API keys and tokens (Anthropic, OpenAI, GitHub, AWS,
+> Google, Slack, JWT), private-key blocks, passwords in URLs, `Authorization: Bearer …` headers, and
+> values of fields named like `*_KEY` / `*SECRET*` / `*TOKEN*` / `*PASSWORD*`. Matching is pattern-based,
+> so an unusual secret format can still slip through.
+
 The right "Conversation" panel keeps only the **real dialogue**: your task instructions + the agent's
 summaries/answers to you (the step-by-step detail lives in the left-side popup, so it no longer floods
 the chat).

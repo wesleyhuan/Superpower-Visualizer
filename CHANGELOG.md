@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+### 分析前遮掉祕密、逐字稿增量讀取(issue #3)
+
+- **送給 Claude 分析前遮掉祕密**:新增 `src/redact.ts`。`buildAnalysisPrompt` 一律先跑 `redactTrace`,把標題、步驟名、想法、輸出裡疑似 API key / token / 私鑰 / 密碼的字串換成 `[REDACTED:<種類>]`,只換值、保留鍵名。`max_tokens` 這類計數與純數字值不誤遮。
+- **逐字稿只讀新增的部分**:`TranscriptSource` 改用 byte offset,每次 poll 先看檔案大小,沒變就不開檔;有變只讀 offset 之後的新內容。沒寫完的半行(包含被切在中間的中文字)先保留,下次接著處理。檔案變短時從頭重讀。
+
 ### Session 正確性與本機存取 token
 
 - **重複 `/start` 不再開第二個 session**:每次 `start()` 建一個獨立的 session 物件(自己的 inbox / pending / AbortController);已有 session 在跑時 `start()` 回 `false`、`/start` 回 409。`/new-agent` 會先 `pause()` 舊 session;沒有 session 時的 followup 回 409,不再偷偷排進下一個 session。

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { TranscriptSource } from '../src/transcriptSource'
@@ -89,5 +89,67 @@ describe('TranscriptSource 輪詢新增行', () => {
     await new Promise((r) => setTimeout(r, 80))
     // 追加的是 assistant 敘述 → 原始 assistant-text 事件
     expect(events.some((e) => e.kind === 'assistant-text' && (e as any).text === '第二句')).toBe(true)
+  })
+})
+
+describe('TranscriptSource 增量讀取(只讀新增的部分)', () => {
+  const texts = () => events.filter((e) => e.kind === 'assistant-text').map((e) => (e as any).text)
+  const say = (text: string) => ({ type: 'assistant', message: { content: [{ type: 'text', text }] } })
+  const wait = (ms = 80) => new Promise((r) => setTimeout(r, ms))
+
+  it('讀取位置跟著檔案大小走,追加後只吃新的那段', async () => {
+    writeFileSync(mainFile, jsonl([say('一')]))
+    src = new TranscriptSource(mainFile, (e) => events.push(...e), 30)
+    src.start()
+    expect(src.readOffset(mainFile)).toBe(statSync(mainFile).size)
+
+    appendFileSync(mainFile, jsonl([say('二')]))
+    await wait()
+    expect(src.readOffset(mainFile)).toBe(statSync(mainFile).size)
+    expect(texts()).toEqual(['一', '二']) // 舊的「一」沒有被重送
+  })
+
+  it('檔案沒變時不重送任何事件', async () => {
+    writeFileSync(mainFile, jsonl([say('一')]))
+    src = new TranscriptSource(mainFile, (e) => events.push(...e), 20)
+    src.start()
+    const n = events.length
+    await wait()
+    expect(events.length).toBe(n)
+  })
+
+  it('一行寫到一半:等換行出現才處理,而且只處理一次', async () => {
+    writeFileSync(mainFile, '')
+    src = new TranscriptSource(mainFile, (e) => events.push(...e), 20)
+    src.start()
+    const line = JSON.stringify(say('半行'))
+    appendFileSync(mainFile, line.slice(0, 10))
+    await wait()
+    expect(texts()).toEqual([])
+    appendFileSync(mainFile, line.slice(10) + '\n')
+    await wait()
+    expect(texts()).toEqual(['半行'])
+  })
+
+  it('中文字被切在兩次寫入之間也不會變亂碼', async () => {
+    writeFileSync(mainFile, '')
+    src = new TranscriptSource(mainFile, (e) => events.push(...e), 20)
+    src.start()
+    const bytes = Buffer.from(JSON.stringify(say('中文逐字稿')) + '\n', 'utf8')
+    const cut = bytes.indexOf(Buffer.from('文', 'utf8')) + 1 // 切在「文」的 3 個 byte 中間
+    appendFileSync(mainFile, bytes.subarray(0, cut))
+    await wait()
+    appendFileSync(mainFile, bytes.subarray(cut))
+    await wait()
+    expect(texts()).toEqual(['中文逐字稿'])
+  })
+
+  it('檔案被截斷(換成新檔)時從頭讀新內容', async () => {
+    writeFileSync(mainFile, jsonl([say('舊的很長很長的一句'), say('舊二')]))
+    src = new TranscriptSource(mainFile, (e) => events.push(...e), 20)
+    src.start()
+    writeFileSync(mainFile, jsonl([say('新')]))
+    await wait()
+    expect(texts()).toEqual(['舊的很長很長的一句', '舊二', '新'])
   })
 })

@@ -1,4 +1,4 @@
-import { readFileSync, existsSync, statSync, readdirSync } from 'node:fs'
+import { existsSync, statSync, readdirSync, openSync, readSync, closeSync } from 'node:fs'
 import { dirname, join, basename } from 'node:path'
 import { homedir } from 'node:os'
 import type { FrontendEvent } from './types'
@@ -12,7 +12,9 @@ import { firstCwd } from './sessions'
 // 對應到 subagents/agent-<agentId>.jsonl;該子檔內的工具就掛在這個 Agent tool_use 節點下。
 export class TranscriptSource {
   private readonly subDir: string
-  private linesConsumed = new Map<string, number>() // 每個檔已處理到第幾行(只吃完整的行)
+  // 每個檔的讀取進度:offset = 下次從第幾個 byte 開始讀;pending = 上次讀到但還沒遇到換行的尾巴;
+  // line = 已處理幾行(只用在錯誤訊息)。每次 poll 只讀 offset 之後新增的部分,不再整檔重讀(issue #3)。
+  private cursors = new Map<string, { offset: number; pending: Buffer; line: number }>()
   private tracked = new Map<string, string | null>() // file → parentId(main 為 null)
   private timer: NodeJS.Timeout | null = null
 
@@ -52,25 +54,16 @@ export class TranscriptSource {
 
   private consumeNewLines(file: string, parentId: string | null): boolean {
     if (!existsSync(file)) return false
-    let text: string
-    try {
-      text = readFileSync(file, 'utf8')
-    } catch (err) {
-      console.error(`[tail] 讀取失敗 ${file}:`, err)
-      return false
-    }
-    // 只處理完整的行:最後一段(不論是否為空)當作可能未寫完,留到下次。
-    const parts = text.split('\n')
-    const complete = parts.slice(0, -1)
-    const from = this.linesConsumed.get(file) ?? 0
-    if (complete.length <= from) return false
+    const chunk = this.readAppended(file)
+    if (!chunk) return false
 
-    for (let i = from; i < complete.length; i++) {
-      const line = complete[i]
-      if (!line.trim()) continue
+    let line = this.cursors.get(file)!.line
+    for (const raw of chunk.split('\n')) {
+      const i = line++
+      if (!raw.trim()) continue
       let rec: any
       try {
-        rec = JSON.parse(line)
+        rec = JSON.parse(raw)
       } catch (err) {
         console.error(`[tail] JSON 解析失敗(${basename(file)} 第 ${i} 行):`, err)
         continue
@@ -78,8 +71,66 @@ export class TranscriptSource {
       this.emit(translateTranscript(rec, parentId))
       this.linkSubagent(rec) // 發現 Agent→子檔對應時,開始追蹤該子檔
     }
-    this.linesConsumed.set(file, complete.length)
+    this.cursors.get(file)!.line = line
     return true
+  }
+
+  // 從上次的 offset 讀到檔尾,回傳「新增的完整行」(不含最後的換行);沒有新的完整行就回 null。
+  // 最後一段沒有換行的尾巴當作可能還沒寫完,先存在 pending,下次接著讀到的內容一起處理。
+  // 用 byte 而不是字元切:換行(0x0A)在 UTF-8 裡不會出現在多位元組字元中間,
+  // 所以在換行處切開一定不會把中文切壞;被切在一半的字元會留在 pending 等下一次。
+  private readAppended(file: string): string | null {
+    let size: number
+    try {
+      size = statSync(file).size
+    } catch (err) {
+      console.error(`[tail] 讀取失敗 ${file}:`, err)
+      return null
+    }
+    let cur = this.cursors.get(file)
+    if (!cur) {
+      cur = { offset: 0, pending: Buffer.alloc(0), line: 0 }
+      this.cursors.set(file, cur)
+    }
+    if (size < cur.offset) {
+      // 檔案變短 = 被截斷或換成新檔(逐字稿正常是只增不減)。從頭重讀新內容。
+      console.warn(`[tail] ${basename(file)} 變短了(${cur.offset} → ${size} bytes),從頭重讀`)
+      cur.offset = 0
+      cur.pending = Buffer.alloc(0)
+      cur.line = 0
+    }
+    if (size === cur.offset) return null // 沒有新內容:連開檔都不用
+
+    const fresh = Buffer.alloc(size - cur.offset)
+    let fd: number | null = null
+    try {
+      fd = openSync(file, 'r')
+      let got = 0
+      while (got < fresh.length) {
+        const n = readSync(fd, fresh, got, fresh.length - got, cur.offset + got)
+        if (n === 0) break // 讀的同時檔案被截斷
+        got += n
+      }
+      cur.offset += got
+      const buf = cur.pending.length ? Buffer.concat([cur.pending, fresh.subarray(0, got)]) : fresh.subarray(0, got)
+      const lastNl = buf.lastIndexOf(0x0a)
+      if (lastNl === -1) {
+        cur.pending = Buffer.from(buf) // 還沒有完整的一行
+        return null
+      }
+      cur.pending = Buffer.from(buf.subarray(lastNl + 1))
+      return buf.subarray(0, lastNl).toString('utf8')
+    } catch (err) {
+      console.error(`[tail] 讀取失敗 ${file}:`, err)
+      return null
+    } finally {
+      if (fd !== null) closeSync(fd)
+    }
+  }
+
+  /** 測試用:這個檔目前讀到第幾個 byte(還沒讀過回 0)。 */
+  readOffset(file: string): number {
+    return this.cursors.get(file)?.offset ?? 0
   }
 
   // 若這筆是 Agent 的 tool_result(帶 agentId),就把對應的 subagent 檔加入追蹤,
